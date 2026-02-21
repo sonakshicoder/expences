@@ -1,0 +1,158 @@
+import streamlit as st
+import pandas as pd
+import matplotlib.pyplot as plt
+from datetime import date
+
+st.set_page_config(page_title="Accounts Manager", layout="wide")
+
+# -------------------- SESSION STATE --------------------
+if "year" not in st.session_state:
+    st.session_state.year = 2025
+
+if "data" not in st.session_state:
+    st.session_state.data = pd.DataFrame(
+        columns=["Year", "Month", "Category", "Date", "Amount", "Note"]
+    )
+
+# -------------------- CONSTANTS --------------------
+months = [
+    "January","February","March","April","May","June",
+    "July","August","September","October","November","December"
+]
+
+categories = [
+    "Food","Groceries","Online Purchases","Clothing","Repairs",
+    "Fuel / Petrol","Electricity Bill","Water Bill",
+    "Medical","Internet",
+    "School Fee 1","School Fee 2",
+    "Auto Fee 1","Auto Fee 2",
+    "Auto-pay","Other Expenses"
+]
+
+# -------------------- SIDEBAR --------------------
+st.sidebar.title("📅 Controls")
+
+st.session_state.year = st.sidebar.number_input(
+    "Select Year", min_value=2020, max_value=2100, value=st.session_state.year
+)
+
+selected_month = st.sidebar.radio("Select Month", months)
+
+if st.sidebar.button("➕ Start New Year"):
+    st.session_state.data = st.session_state.data.iloc[0:0]
+    st.success("New year started. Fresh data created.")
+
+show_graph = st.sidebar.button("📊 View Graphs")
+
+# -------------------- MAIN UI --------------------
+st.title(f"📘 {selected_month} {st.session_state.year} Accounts")
+
+col1, col2 = st.columns([2, 4])
+
+with col1:
+    st.subheader("Categories")
+    selected_category = st.radio("Choose Category", categories)
+
+with col2:
+    st.subheader("➕ Add Expense")
+
+    exp_date = st.date_input("Date", date.today())
+    amount = st.number_input("Amount", min_value=0.0, step=1.0)
+    note = st.text_input("Note (Optional)")
+
+    c1, c2, c3 = st.columns(3)
+
+    with c1:
+        if st.button("Save & Continue"):
+            st.session_state.data = pd.concat([
+                st.session_state.data,
+                pd.DataFrame([{
+                    "Year": st.session_state.year,
+                    "Month": selected_month,
+                    "Category": selected_category,
+                    "Date": exp_date,
+                    "Amount": amount,
+                    "Note": note
+                }])
+            ], ignore_index=True)
+            st.success("Saved")
+
+    with c2:
+        if st.button("Continue without Label"):
+            st.session_state.data = pd.concat([
+                st.session_state.data,
+                pd.DataFrame([{
+                    "Year": st.session_state.year,
+                    "Month": selected_month,
+                    "Category": selected_category,
+                    "Date": exp_date,
+                    "Amount": amount,
+                    "Note": ""
+                }])
+            ], ignore_index=True)
+            st.success("Saved")
+
+    with c3:
+        st.button("✔ Done")
+
+# -------------------- MONTH DATA --------------------
+month_data = st.session_state.data[
+    (st.session_state.data["Month"] == selected_month) &
+    (st.session_state.data["Year"] == st.session_state.year)
+]
+
+st.subheader("📋 Expense Table")
+st.dataframe(month_data, use_container_width=True)
+
+# -------------------- MONTHLY SUMMARY --------------------
+st.subheader("📊 Monthly Summary")
+
+if not month_data.empty:
+    total_month = month_data["Amount"].sum()
+    by_category = month_data.groupby("Category")["Amount"].sum()
+
+    st.success(f"💰 Total spent in {selected_month}: ₹{total_month:.2f}")
+    st.table(by_category)
+
+# -------------------- GRAPHS --------------------
+if show_graph and not month_data.empty:
+    st.subheader("📈 Expense Graph")
+
+    fig, ax = plt.subplots()
+    by_category.plot(kind="bar", ax=ax)
+    ax.set_ylabel("Amount")
+    ax.set_xlabel("Category")
+    ax.set_title(f"{selected_month} Expenses")
+
+    st.pyplot(fig)
+
+# -------------------- YEARLY SUMMARY --------------------
+st.subheader("📆 Yearly Summary")
+
+year_data = st.session_state.data[
+    st.session_state.data["Year"] == st.session_state.year
+]
+
+if not year_data.empty:
+    yearly_total = year_data["Amount"].sum()
+    st.info(f"💼 Total spent in {st.session_state.year}: ₹{yearly_total:.2f}")
+
+# -------------------- SHARE / DOWNLOAD --------------------
+st.subheader("📤 Share & Download")
+
+colx, coly = st.columns(2)
+
+with colx:
+    st.download_button(
+        "⬇ Download CSV",
+        data=year_data.to_csv(index=False),
+        file_name=f"accounts_{st.session_state.year}.csv",
+        mime="text/csv"
+    )
+
+with coly:
+    st.download_button(
+        "⬇ Download Excel",
+        data=year_data.to_excel(index=False, engine="openpyxl"),
+        file_name=f"accounts_{st.session_state.year}.xlsx"
+    )
